@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Struktur Kristal GaN (Wurtzite - COD 9008868)</title>
+  <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #viewer {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .glass {
+      position: absolute;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(15, 23, 42, 0.10);
+      border-radius: 999px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      font-size: 12px;
+      color: #1e293b;
+      user-select: none;
+    }
+    .legend { top: 12px; left: 12px; }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .controls {
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      flex-wrap: nowrap;
+      max-width: calc(100% - 24px);
+      overflow-x: auto;
+    }
+    button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: #334155;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    button:hover { background: rgba(15, 23, 42, 0.06); }
+    button.active {
+      background: #0f172a;
+      color: #ffffff;
+    }
+    .sep {
+      width: 1px;
+      height: 14px;
+      background: rgba(15, 23, 42, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <div id="viewer"></div>
+
+  <div class="glass legend">
+    <span><i class="dot" style="background:#C28F8F"></i>Ga</span>
+    <span><i class="dot" style="background:#3050F8"></i>N</span>
+    <span class="sep"></span>
+    <span style="color:#64748b">GaN · P 6₃ m c</span>
+  </div>
+
+  <div class="glass controls">
+    <button data-n="1">1×1×1</button>
+    <button data-n="2" class="active">2×2×2</button>
+    <button data-n="3">3×3×3</button>
+    <span class="sep"></span>
+    <button id="btnCell">Unit Cell</button>
+    <button id="btnSpin" class="active">Putar</button>
+    <button id="btnReset">Reset</button>
+  </div>
+
+  <script>
+    const A = 3.180, B = 3.180, C = 5.166;
+    const GAMMA = (120 * Math.PI) / 180;
+    const COS_G = Math.cos(GAMMA);
+    const SIN_G = Math.sin(GAMMA);
+
+    const COLORS = { Ga: "#C28F8F", N: "#3050F8" };
+    const RADII  = { Ga: 0.42, N: 0.34 };
+    const BOND_RADIUS = 0.11;
+
+    // 4 atom hasil operasi simetri P 63 m c dalam 1 unit cell (Z = 2)
+    const BASIS = [
+      { el: "Ga", fx: 1 / 3, fy: 2 / 3, fz: 0.000 },
+      { el: "Ga", fx: 2 / 3, fy: 1 / 3, fz: 0.500 },
+      { el: "N",  fx: 1 / 3, fy: 2 / 3, fz: 0.385 },
+      { el: "N",  fx: 2 / 3, fy: 1 / 3, fz: 0.885 }
+    ];
+
+    // Konversi fraksional heksagonal -> Kartesius (sumbu c tegak lurus ke +Y)
+    function fracToCart(fx, fy, fz) {
+      const cx = fx * A + fy * B * COS_G;
+      const cy = fy * B * SIN_G;
+      const cz = fz * C;
+      return { x: cx, y: cz, z: -cy };
+    }
+
+    let viewer = null;
+    let currentN = 2;
+    let showUnitCell = false;
+    let isSpinning = true;
+
+    function applyCamera() {
+      viewer.zoomTo();
+      const v = viewer.getView();
+      viewer.setView([v[0], v[1], v[2], v[3], 0, 0, 0, 1]);
+      viewer.rotate(18, "x");
+      viewer.rotate(24, "y");
+      viewer.zoom(0.86);
+      viewer.render();
+    }
+
+    function renderCrystal(resetCamera = true) {
+      const atoms = [];
+      for (let i = 0; i < currentN; i++) {
+        for (let j = 0; j < currentN; j++) {
+          for (let k = 0; k < currentN; k++) {
+            for (const b of BASIS) {
+              const p = fracToCart(i + b.fx, j + b.fy, k + b.fz);
+              atoms.push({ el: b.el, x: p.x, y: p.y, z: p.z });
+            }
+          }
+        }
+      }
+
+      // Pusatkan di (0, 0, 0) agar putaran pas di tengah struktur
+      const cx = atoms.reduce((s, p) => s + p.x, 0) / atoms.length;
+      const cy = atoms.reduce((s, p) => s + p.y, 0) / atoms.length;
+      const cz = atoms.reduce((s, p) => s + p.z, 0) / atoms.length;
+      atoms.forEach(p => { p.x -= cx; p.y -= cy; p.z -= cz; });
+
+      const xyz = [
+        atoms.length,
+        "GaN wurtzite COD 9008868",
+        ...atoms.map(p => `${p.el} ${p.x.toFixed(5)} ${p.y.toFixed(5)} ${p.z.toFixed(5)}`)
+      ].join("\n");
+
+      viewer.removeAllModels();
+      viewer.removeAllShapes();
+
+      viewer.addModel(xyz, "xyz", { assignBonds: false });
+      viewer.setStyle({ elem: "Ga" }, { sphere: { radius: RADII.Ga, color: COLORS.Ga } });
+      viewer.setStyle({ elem: "N" },  { sphere: { radius: RADII.N,  color: COLORS.N } });
+
+      // Buat semua ikatan Ga-N sebagai silinder utuh dua warna
+      for (let u = 0; u < atoms.length; u++) {
+        for (let v = u + 1; v < atoms.length; v++) {
+          const p1 = atoms[u], p2 = atoms[v];
+          if (p1.el === p2.el) continue;
+          const d = Math.hypot(p1.x - p2.x, p1.y - p2.y, p1.z - p2.z);
+          if (d >= 1.4 && d <= 2.3) {
+            const mid = {
+              x: (p1.x + p2.x) * 0.5,
+              y: (p1.y + p2.y) * 0.5,
+              z: (p1.z + p2.z) * 0.5
+            };
+            viewer.addCylinder({
+              start: { x: p1.x, y: p1.y, z: p1.z },
+              end: mid,
+              radius: BOND_RADIUS,
+              color: COLORS[p1.el],
+              fromCap: 1,
+              toCap: 1
+            });
+            viewer.addCylinder({
+              start: mid,
+              end: { x: p2.x, y: p2.y, z: p2.z },
+              radius: BOND_RADIUS,
+              color: COLORS[p2.el],
+              fromCap: 1,
+              toCap: 1
+            });
+          }
+        }
+      }
+
+      // Garis kotak batas 1 Unit Cell (opsional)
+      if (showUnitCell) {
+        const corners = [
+          [0,0,0],[1,0,0],[1,1,0],[0,1,0],
+          [0,0,1],[1,0,1],[1,1,1],[0,1,1]
+        ].map(([fx, fy, fz]) => {
+          const p = fracToCart(fx, fy, fz);
+          return { x: p.x - cx, y: p.y - cy, z: p.z - cz };
+        });
+        const edges = [
+          [0,1],[1,2],[2,3],[3,0],
+          [4,5],[5,6],[6,7],[7,4],
+          [0,4],[1,5],[2,6],[3,7]
+        ];
+        for (const [i, j] of edges) {
+          viewer.addCylinder({
+            start: corners[i],
+            end: corners[j],
+            radius: 0.03,
+            color: "#64748B",
+            fromCap: 1,
+            toCap: 1
+          });
+        }
+      }
+
+      if (resetCamera) {
+        applyCamera();
+      } else {
+        viewer.render();
+      }
+      viewer.spin(isSpinning ? "y" : false);
+    }
+
+    function init() {
+      const container = document.getElementById("viewer");
+      viewer = $3Dmol.createViewer(container, {
+        backgroundColor: "#ffffff",
+        antialias: true
+      });
+      renderCrystal(true);
+
+      document.querySelectorAll("button[data-n]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("button[data-n]").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentN = parseInt(btn.dataset.n, 10);
+          renderCrystal(true);
+        });
+      });
+
+      document.getElementById("btnCell").addEventListener("click", e => {
+        showUnitCell = !showUnitCell;
+        e.currentTarget.classList.toggle("active", showUnitCell);
+        renderCrystal(false);
+      });
+
+      document.getElementById("btnSpin").addEventListener("click", e => {
+        isSpinning = !isSpinning;
+        e.currentTarget.classList.toggle("active", isSpinning);
+        viewer.spin(isSpinning ? "y" : false);
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        applyCamera();
+      });
+
+      window.addEventListener("resize", () => viewer.resize());
+    }
+
+    window.addEventListener("load", init);
+  </script>
+</body>
+</html>
